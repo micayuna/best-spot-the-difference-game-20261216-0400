@@ -1,22 +1,111 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sunrise Safari — Spot the Difference</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☀</text></svg>">
-<link rel="stylesheet" href="./style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lentera Naga — Spot the Difference · 12 Giant Creatures, 84 Differences</title>
+<meta name="description" content="Find 7 big differences in each of 12 giant-creature scenes: a lantern dragon over a floating city, sky koi, island turtle, phoenix, cloud whale and more. Timed & Relax modes, hints, zoom lens, daily challenge, level map.">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="app">
-  <header id="hud" aria-label="Game status and controls"></header>
-  <main id="stage">
-    <canvas id="game" width="1280" height="416"
-      aria-label="Sunrise Safari spot the difference: two nearly identical giant-animal scenes side by side. Click a difference on either picture."></canvas>
-    <div id="overlay" hidden></div>
-  </main>
-  <p id="status" role="status" aria-live="polite"></p>
+<header id="hud">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">龍</div>
+    <div class="brand-text">
+      <h1>LENTERA NAGA</h1>
+      <p id="levelName">Level 1 · Dragon of the Lantern City</p>
+    </div>
+  </div>
+
+  <div id="leftBox" title="Differences still hidden">
+    <span class="left-label">LEFT</span>
+    <span id="leftNum">7</span>
+    <span class="left-dots" id="leftDots" aria-hidden="true"></span>
+  </div>
+
+  <div class="chips">
+    <div class="chip" id="timeChip"><span class="chip-label">TIME</span><strong id="timeVal">2:00</strong></div>
+    <div class="chip"><span class="chip-label">SCORE</span><strong id="scoreVal">0</strong></div>
+    <div class="chip combo" id="comboChip"><span class="chip-label">COMBO</span><strong id="comboVal">×1</strong></div>
+    <div class="chip"><span class="chip-label">MISS</span><strong id="missVal">0</strong></div>
+  </div>
+
+  <nav class="tools" aria-label="Game tools">
+    <button id="btnHint" class="tool accent" title="Reveal a pulsing hint (3 per level)">💡 Hint <b id="hintNum">3</b></button>
+    <button id="btnZoom" class="tool" title="Toggle 2.2× magnifying lens">🔍 Zoom</button>
+    <button id="btnMode" class="tool" title="Switch Timed / Relax">⏱ Timed</button>
+    <button id="btnDaily" class="tool" title="Today's seeded challenge">📅 Daily</button>
+    <button id="btnMap" class="tool" title="Level map — 12 scenes">🗺 Map</button>
+    <button id="btnPause" class="tool icon" title="Pause">⏸</button>
+    <button id="btnSound" class="tool icon" title="Sound on/off">🔊</button>
+  </nav>
+</header>
+
+<main id="stage">
+  <section class="panel-wrap">
+    <div class="panel-label original">ORIGINAL</div>
+    <canvas id="cvA" width="920" height="780" aria-label="Original picture — click a difference"></canvas>
+  </section>
+  <section class="panel-wrap">
+    <div class="panel-label changed">CHANGED</div>
+    <canvas id="cvB" width="920" height="780" aria-label="Changed picture — click a difference"></canvas>
+  </section>
+
+  <div id="lens" hidden><canvas id="lensCv" width="460" height="460"></canvas><span>2.2×</span></div>
+  <div id="toast" hidden></div>
+  <div id="comboPop" hidden></div>
+</main>
+
+<footer id="foot">
+  <span>👆 Click a difference on <b>either</b> picture</span>
+  <span class="foot-sep">·</span><span>7 big differences per scene</span>
+  <span class="foot-sep">·</span><span>Fast finds build your <b>combo ×4</b></span>
+  <span class="foot-sep">·</span><span>Wrong clicks cost <b>−40 pts</b> and break the combo</span>
+  <span class="foot-sep">·</span><span id="bestLine">Best score: —</span>
+</footer>
+
+<div id="mapOverlay" class="overlay" hidden>
+  <div class="sheet map-sheet">
+    <div class="sheet-head">
+      <h2>🗺 Level Map — 12 Giant Creatures</h2>
+      <button class="tool" data-close="mapOverlay">✕ Close</button>
+    </div>
+    <p class="sheet-sub">Every scene hides 7 big differences. Earn up to ★★★ per level — speed and accuracy count.</p>
+    <div id="mapGrid"></div>
+  </div>
 </div>
-<script type="module" src="./src/main.js"></script>
+
+<div id="winOverlay" class="overlay" hidden>
+  <div class="sheet win-sheet">
+    <div id="winStars" aria-label="Stars earned">★★★</div>
+    <h2 id="winTitle">Scene Complete!</h2>
+    <p id="winSub">All 7 differences found.</p>
+    <div class="win-stats">
+      <div><span>SCORE</span><strong id="winScore">0</strong></div>
+      <div><span>TIME</span><strong id="winTime">0:00</strong></div>
+      <div><span>MISTAKES</span><strong id="winMiss">0</strong></div>
+      <div><span>BEST</span><strong id="winBest">0</strong></div>
+    </div>
+    <div class="win-btns">
+      <button id="btnNext" class="big-btn primary">Next Level ▶</button>
+      <button id="btnReplay" class="big-btn">↻ Replay</button>
+      <button id="btnWinMap" class="big-btn">🗺 Map</button>
+    </div>
+  </div>
+</div>
+
+<div id="pauseOverlay" class="overlay" hidden>
+  <div class="sheet pause-sheet">
+    <h2>⏸ Paused</h2>
+    <p>The dragon waits. The lanterns stay lit.</p>
+    <div class="win-btns">
+      <button id="btnResume" class="big-btn primary">▶ Resume</button>
+      <button id="btnRestart" class="big-btn">↻ Restart Level</button>
+      <button id="btnPauseMap" class="big-btn">🗺 Map</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

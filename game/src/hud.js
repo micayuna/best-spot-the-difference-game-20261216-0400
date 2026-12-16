@@ -1,53 +1,100 @@
-// hud.js — the slim top bar: big LEFT counter, timer, score, combo, progress bar
-// and the control buttons (hint, zoom lens, mode, level map, pause, restart, mute).
-export function formatTime(seconds) {
-  const s = Math.max(0, Math.ceil(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// hud.js — DOM mirror of game state: counters, chips, toasts, level map,
+// win/pause sheets. No rules live here; game.js decides, hud.js displays.
+
+import { LEVELS, DIFFS_PER_LEVEL } from './scenes.js';
+import { leftCount, displaySeconds, fmtTime, starRating } from './game.js';
+import { drawThumb } from './render.js';
+
+const $ = id => document.getElementById(id);
+let toastTimer = null;
+
+export function toast(msg, ms = 2400) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-export function buildHud(root, handlers) {
-  root.innerHTML = `
-    <div class="brand"><b>☀ SUNRISE SAFARI</b><span>SPOT THE DIFFERENCE</span></div>
-    <div class="chip left"><small>LEFT TO FIND</small><b id="hudLeft">7</b></div>
-    <div class="chip" id="hudTimeChip"><small id="hudTimeLabel">TIME</small><b id="hudTime">2:30</b></div>
-    <div class="chip"><small>SCORE</small><b id="hudScore">0</b></div>
-    <div class="chip"><small>COMBO</small><b id="hudCombo">×1</b></div>
-    <div id="progressWrap"><small id="hudLevel">LEVEL 1 · SAVANNA SUNRISE</small>
-      <div id="progressBar"><div id="progressFill"></div></div></div>
-    <button id="btnHint" title="Hint (H)">💡 Hint ×3</button>
-    <button id="btnZoom" title="Zoom lens (Z)">🔍 Zoom</button>
-    <button id="btnMode" title="Timed / Relax mode">⏱ Timed</button>
-    <button id="btnDaily" title="Daily challenge">📅 Daily</button>
-    <button id="btnMap" title="Level map">★ Map</button>
-    <button id="btnPause" title="Pause (P)">❚❚</button>
-    <button id="btnRestart" title="Restart level (R)">↻</button>
-    <button id="btnMute" title="Sound on/off">♪</button>`;
-  const el = (id) => root.querySelector(`#${id}`);
-  el('btnHint').addEventListener('click', handlers.onHint);
-  el('btnZoom').addEventListener('click', handlers.onZoom);
-  el('btnMode').addEventListener('click', handlers.onMode);
-  el('btnDaily').addEventListener('click', handlers.onDaily);
-  el('btnMap').addEventListener('click', handlers.onMap);
-  el('btnPause').addEventListener('click', handlers.onPause);
-  el('btnRestart').addEventListener('click', handlers.onRestart);
-  el('btnMute').addEventListener('click', handlers.onMute);
-  return {
-    update(state) {
-      el('hudLeft').textContent = String(state.left);
-      el('hudTime').textContent = state.mode === 'relax' ? '∞' : formatTime(state.timeLeft);
-      el('hudTimeLabel').textContent = state.mode === 'relax' ? 'RELAX' : 'TIME';
-      el('hudTimeChip').classList.toggle('warn', state.mode === 'timed' && state.timeLeft <= 20 && !state.over);
-      el('hudScore').textContent = String(state.score);
-      el('hudCombo').textContent = `×${Math.max(1, state.combo)}`;
-      el('hudLevel').textContent =
-        `${state.daily ? 'DAILY · ' : ''}LV${state.levelIndex + 1} ${state.sceneName.toUpperCase()} ${state.found}/${state.total}`;
-      el('progressFill').style.width = `${state.total ? (state.found / state.total) * 100 : 0}%`;
-      el('btnHint').textContent = `💡 Hint ×${state.hintsLeft}`;
-      el('btnHint').disabled = state.hintsLeft <= 0 || state.over;
-      el('btnZoom').classList.toggle('on', state.zoomOn);
-      el('btnMode').textContent = state.mode === 'timed' ? '⏱ Timed' : '🌿 Relax';
-      el('btnPause').textContent = state.paused ? '▶' : '❚❚';
-      el('btnMute').textContent = state.muted ? '♪̸' : '♪';
-    },
-  };
+export function comboPop(text, x, y) {
+  const stage = $('stage'), el = $('comboPop');
+  const r = stage.getBoundingClientRect();
+  el.textContent = text;
+  el.style.left = `${x - r.left}px`;
+  el.style.top = `${y - r.top}px`;
+  el.hidden = false;
+  el.style.animation = 'none';
+  void el.offsetWidth; // restart the pop animation
+  el.style.animation = '';
+  setTimeout(() => { el.hidden = true; }, 880);
+}
+
+let lastHudSig = '';
+export function updateHUD(g, progress) {
+  // Called every animation frame; only touch the DOM when something changed.
+  const sig = [g.level.id, g.daily, leftCount(g), displaySeconds(g), g.score,
+    g.combo, g.mistakes, g.hintsLeft, g.mode, g.over].join('|');
+  if (sig === lastHudSig) return;
+  lastHudSig = sig;
+  $('levelName').textContent =
+    `Level ${g.level.id} · ${g.level.title}${g.daily ? ' · 📅 Daily' : ''}`;
+  const left = leftCount(g);
+  $('leftNum').textContent = left;
+  $('leftDots').innerHTML = Array.from({ length: DIFFS_PER_LEVEL }, (_, i) =>
+    `<i class="${i < left ? '' : 'off'}"></i>`).join('');
+  $('timeVal').textContent = fmtTime(displaySeconds(g));
+  $('timeChip').classList.toggle('danger', g.mode === 'timed' && g.timeLeft <= 15 && !g.over);
+  $('scoreVal').textContent = g.score.toLocaleString('en-US');
+  $('comboVal').textContent = `×${g.combo}`;
+  $('comboChip').classList.toggle('hot', g.combo >= 3);
+  $('missVal').textContent = g.mistakes;
+  $('hintNum').textContent = g.hintsLeft;
+  $('btnMode').textContent = g.mode === 'timed' ? '⏱ Timed' : '🌙 Relax';
+  const best = progress.best[g.level.id];
+  $('bestLine').textContent = best ? `Best on this scene: ${best.toLocaleString('en-US')}` : 'Best score: —';
+}
+
+export function setToggle(id, on) { $(id).classList.toggle('on', !!on); }
+
+export function buildMap(progress, currentIdx, onPick) {
+  const grid = $('mapGrid');
+  grid.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const locked = lv.id > progress.unlocked;
+    const stars = progress.stars[lv.id] || 0;
+    const card = document.createElement('button');
+    card.className = `map-card${i === currentIdx ? ' current' : ''}${locked ? ' locked' : ''}`;
+    card.disabled = locked;
+    card.innerHTML = `
+      <canvas width="460" height="390"></canvas>
+      <div class="mc-title">${locked ? '🔒 ' : ''}${lv.id}. ${lv.title}</div>
+      <div class="mc-sub">${lv.sub}</div>
+      <div class="mc-meta">
+        <span class="mc-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
+        <span class="mc-best">${progress.best[lv.id] ? progress.best[lv.id].toLocaleString('en-US') : '7 to find'}</span>
+      </div>`;
+    grid.appendChild(card);
+    drawThumb(card.querySelector('canvas'), lv);
+    if (!locked) card.addEventListener('click', () => onPick(i));
+  });
+}
+
+export function showWin(g, progress) {
+  const stars = starRating(g);
+  $('winStars').innerHTML = [1, 2, 3].map(i =>
+    `<span class="${i <= stars ? '' : 'dim'}">★</span>`).join('');
+  $('winTitle').textContent = g.won ? '🎉 Scene Complete!' : '⏰ Time Up!';
+  $('winSub').textContent = g.won
+    ? `All 7 differences found in “${g.level.title}”.`
+    : `${leftCount(g)} difference${leftCount(g) === 1 ? '' : 's'} still hiding in “${g.level.title}”.`;
+  $('winScore').textContent = g.score.toLocaleString('en-US');
+  $('winTime').textContent = fmtTime(g.elapsed);
+  $('winMiss').textContent = g.mistakes;
+  $('winBest').textContent = (progress.best[g.level.id] || g.score).toLocaleString('en-US');
+  $('btnNext').textContent = g.levelIdx >= LEVELS.length - 1 ? '↻ Play Again (Level 1)' : 'Next Level ▶';
+  $('winOverlay').hidden = false;
+}
+
+export function hideOverlays() {
+  ['mapOverlay', 'winOverlay', 'pauseOverlay'].forEach(id => { $(id).hidden = true; });
 }
